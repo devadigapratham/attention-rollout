@@ -1,0 +1,69 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #0f0f11;
+  --surface: #18181b;
+  --surface2: #1f1f23;
+  --border: #2e2e34;
+  --text: #e4e4e7;
+  --text-muted: #71717a;
+  --amber: #fbbf24;
+  --coral: #fb7185;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--surface);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #52525b;
+}
+
+/* Token chip animations */
+.token-chip {
+  animation: slideIn 150ms ease-out;
+}
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(10px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+/* Attention bar transitions */
+.attn-bar {
+  transition: height 200ms ease, background-color 200ms ease;
+}
+
+/* Heatmap cell fade */
+.heatmap-cell {
+  transition: background-color 300ms ease;
+}
+
+/* Contain heatmap rows to avoid layout thrash */
+.heatmap-row {
+  contain: layout style;
+}
