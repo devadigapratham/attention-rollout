@@ -11,6 +11,14 @@ function makeSessionId() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36)
 }
 
+const PROVIDER_LABELS = {
+  local:      'MPS · Apple Silicon',
+  openai:     'OpenAI',
+  openrouter: 'OpenRouter',
+  anthropic:  'Anthropic',
+  custom:     'Custom API',
+}
+
 export default function App() {
   const [prompt, setPrompt] = useState('')
   const [speed, setSpeed] = useState('1x')
@@ -23,6 +31,9 @@ export default function App() {
 
   const attention = useAttention({ sessionId: sid.current })
 
+  // Whether the current provider exposes attention weights
+  const hasAttention = modelInfo?.supports_attention !== false
+
   useEffect(() => {
     fetch('/health')
       .then((r) => r.json())
@@ -33,8 +44,8 @@ export default function App() {
       .then((r) => r.json())
       .then((info) => {
         setModelInfo(info)
-        attention.setLayer(Math.floor(info.num_layers / 2))
-        attention.setNumHeads(info.num_heads)
+        if (info.num_layers) attention.setLayer(Math.floor(info.num_layers / 2))
+        if (info.num_heads)  attention.setNumHeads(info.num_heads)
       })
       .catch(() => {})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,6 +91,8 @@ export default function App() {
     setError(null)
   }, [abort])
 
+  const providerLabel = PROVIDER_LABELS[modelInfo?.provider] ?? modelInfo?.provider ?? '…'
+
   return (
     <div className="flex flex-col h-screen" style={{ background: 'var(--bg)' }}>
       <header className="shrink-0 border-b border-zinc-800 px-6 py-3 flex items-center justify-between">
@@ -91,7 +104,7 @@ export default function App() {
           <h1 className="text-base font-semibold tracking-tight text-zinc-100">Attention Rollout Live</h1>
           <span className="text-xs text-zinc-500">transformer attention · token by token</span>
         </div>
-        <div className="text-xs text-zinc-600 font-mono">MPS · Apple Silicon</div>
+        <div className="text-xs text-zinc-600 font-mono">{providerLabel}</div>
       </header>
 
       <div className="flex flex-1 min-h-0">
@@ -122,12 +135,14 @@ export default function App() {
               </div>
             )}
 
-            <LayerScrubber
-              numLayers={attention.numLayers}
-              activeLayer={attention.currentLayer}
-              onLayerChange={attention.setLayer}
-              layerEntropies={attention.layerEntropies}
-            />
+            {hasAttention && (
+              <LayerScrubber
+                numLayers={attention.numLayers}
+                activeLayer={attention.currentLayer}
+                onLayerChange={attention.setLayer}
+                layerEntropies={attention.layerEntropies}
+              />
+            )}
 
             <Controls
               speed={speed}
@@ -141,6 +156,7 @@ export default function App() {
               modelInfo={modelInfo}
               maxTokens={maxTokens}
               onMaxTokensChange={setMaxTokens}
+              hasAttention={hasAttention}
             />
 
             <PromptLibrary onSelect={handlePromptSelect} />
@@ -161,9 +177,11 @@ export default function App() {
               tokens={attention.tokens}
               promptTokens={attention.promptTokens}
               attention={
-                activeHead === 'avg'
-                  ? attention.currentAttention
-                  : attention.currentAttentionPerHead?.[Number(activeHead)] ?? []
+                hasAttention
+                  ? (activeHead === 'avg'
+                      ? attention.currentAttention
+                      : attention.currentAttentionPerHead?.[Number(activeHead)] ?? [])
+                  : []
               }
               activeStep={attention.currentStep}
               onScrub={attention.scrubTo}
@@ -173,19 +191,30 @@ export default function App() {
           <div className="flex-1 min-h-0 flex flex-col">
             <div className="shrink-0 px-4 pt-3 pb-1 flex items-center justify-between border-b border-zinc-800">
               <span className="text-xs text-zinc-500 font-medium uppercase tracking-wider">Attention Heatmap</span>
-              <span className="text-xs text-zinc-600 font-mono">
-                layer {attention.currentLayer} · {activeHead === 'avg' ? 'avg heads' : `head ${activeHead}`}
-              </span>
+              {hasAttention ? (
+                <span className="text-xs text-zinc-600 font-mono">
+                  layer {attention.currentLayer} · {activeHead === 'avg' ? 'avg heads' : `head ${activeHead}`}
+                </span>
+              ) : (
+                <span className="text-xs text-zinc-600 font-mono">not available for {providerLabel}</span>
+              )}
             </div>
             <div className="flex-1 min-h-0">
-              <AttentionHeatmap
-                tokens={attention.tokens}
-                promptTokens={attention.promptTokens}
-                attentionMap={attention.attentionMapRef}
-                activeStep={attention.currentStep}
-                activeLayer={attention.currentLayer}
-                onCellClick={(step) => attention.scrubTo(step)}
-              />
+              {hasAttention ? (
+                <AttentionHeatmap
+                  tokens={attention.tokens}
+                  promptTokens={attention.promptTokens}
+                  attentionMap={attention.attentionMapRef}
+                  activeStep={attention.currentStep}
+                  activeLayer={attention.currentLayer}
+                  onCellClick={(step) => attention.scrubTo(step)}
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full gap-2 text-center px-8">
+                  <span className="text-zinc-400 text-sm">Attention weights are not exposed by {providerLabel}.</span>
+                  <span className="text-zinc-600 text-xs">Use <code className="font-mono bg-zinc-800 px-1 rounded">PROVIDER=local</code> to visualize attention from a local model.</span>
+                </div>
+              )}
             </div>
           </div>
         </main>

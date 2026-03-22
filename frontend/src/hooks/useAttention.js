@@ -33,10 +33,13 @@ export function useAttention({ sessionId }) {
     setTokens((prev) => [...prev, evt.token])
     setCurrentStep(evt.step)
 
-    const stepData = attentionMapRef.current.get(evt.step) ?? { avg: new Map(), per_head: new Map() }
-    stepData.avg.set(evt.layer, evt.attention_avg)
-    stepData.per_head.set(evt.layer, evt.attention_per_head)
-    attentionMapRef.current.set(evt.step, stepData)
+    // API providers send null attention — skip storing to avoid polluting the map
+    if (evt.attention_avg != null && evt.layer != null) {
+      const stepData = attentionMapRef.current.get(evt.step) ?? { avg: new Map(), per_head: new Map() }
+      stepData.avg.set(evt.layer, evt.attention_avg)
+      stepData.per_head.set(evt.layer, evt.attention_per_head)
+      attentionMapRef.current.set(evt.step, stepData)
+    }
   }, [])
 
   const getAttention = useCallback(async (step, layer) => {

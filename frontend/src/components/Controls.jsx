@@ -1,4 +1,4 @@
-export default function Controls({ speed, onSpeedChange, numHeads, activeHead, onHeadChange, onReset, onStop, streaming, modelInfo, maxTokens, onMaxTokensChange }) {
+export default function Controls({ speed, onSpeedChange, numHeads, activeHead, onHeadChange, onReset, onStop, streaming, modelInfo, maxTokens, onMaxTokensChange, hasAttention = true }) {
   return (
     <div className="space-y-4">
       {modelInfo && (
@@ -47,19 +47,21 @@ export default function Controls({ speed, onSpeedChange, numHeads, activeHead, o
         </div>
       </div>
 
-      <div>
-        <div className="text-xs text-zinc-400 mb-2 font-medium uppercase tracking-wider">Attention Head</div>
-        <select
-          value={activeHead}
-          onChange={(e) => onHeadChange?.(e.target.value === 'avg' ? 'avg' : Number(e.target.value))}
-          className="w-full px-2 py-1.5 rounded bg-zinc-800 border border-zinc-700 text-sm text-zinc-200 focus:outline-none focus:border-zinc-500"
-        >
-          <option value="avg">averaged (all heads)</option>
-          {Array.from({ length: numHeads }, (_, i) => (
-            <option key={i} value={i}>head {i}</option>
-          ))}
-        </select>
-      </div>
+      {hasAttention && (
+        <div>
+          <div className="text-xs text-zinc-400 mb-2 font-medium uppercase tracking-wider">Attention Head</div>
+          <select
+            value={activeHead}
+            onChange={(e) => onHeadChange?.(e.target.value === 'avg' ? 'avg' : Number(e.target.value))}
+            className="w-full px-2 py-1.5 rounded bg-zinc-800 border border-zinc-700 text-sm text-zinc-200 focus:outline-none focus:border-zinc-500"
+          >
+            <option value="avg">averaged (all heads)</option>
+            {Array.from({ length: numHeads }, (_, i) => (
+              <option key={i} value={i}>head {i}</option>
+            ))}
+          </select>
+        </div>
+      )}
 
       <div className="flex gap-2">
         <button

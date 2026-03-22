@@ -10,22 +10,23 @@ from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from cache import attention_cache, init_session, layer_data_for_step, prune_old_sessions
-from model import generate_with_attention, load_model, model_info
+from providers import build_provider
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s — %(message)s")
 logger = logging.getLogger(__name__)
 
-_model_loaded = False
+_provider = build_provider()
+_loaded = False
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _model_loaded
+    global _loaded
     try:
-        load_model()
-        _model_loaded = True
+        await _provider.load()
+        _loaded = True
     except Exception as exc:
-        logger.error("Model load failed: %s", exc)
+        logger.error("Provider load failed: %s", exc)
     yield
 
 
@@ -49,14 +50,20 @@ class GenerateRequest(BaseModel):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "model_loaded": _model_loaded, "device": "mps"}
+    info = _provider.info() if _loaded else {}
+    return {
+        "status": "ok",
+        "model_loaded": _loaded,
+        "provider": info.get("provider", "local"),
+        "device": "mps" if info.get("provider") == "local" else "api",
+    }
 
 
 @app.get("/model_info")
 async def get_model_info():
-    if not _model_loaded:
-        raise HTTPException(503, "Model not loaded yet")
-    return model_info()
+    if not _loaded:
+        raise HTTPException(503, "Provider not ready yet")
+    return _provider.info()
 
 
 @app.get("/layers")
@@ -69,13 +76,14 @@ async def get_layers(session_id: str = Query(...), step: int = Query(...)):
 
 @app.post("/generate")
 async def generate(req: GenerateRequest):
-    if not _model_loaded:
-        raise HTTPException(503, "Model not loaded yet")
+    if not _loaded:
+        raise HTTPException(503, "Provider not ready yet")
 
-    info = model_info()
-    num_layers = info["num_layers"]
-    layer_idx = req.layer if req.layer >= 0 else num_layers // 2
-    layer_idx = max(0, min(layer_idx, num_layers - 1))
+    info = _provider.info()
+    num_layers = info.get("num_layers") or 0
+    layer_idx = req.layer if req.layer >= 0 else (num_layers // 2 if num_layers else 0)
+    if num_layers:
+        layer_idx = max(0, min(layer_idx, num_layers - 1))
 
     init_session(req.session_id)
     prune_old_sessions()
@@ -83,7 +91,7 @@ async def generate(req: GenerateRequest):
     queue: asyncio.Queue = asyncio.Queue()
 
     asyncio.ensure_future(
-        generate_with_attention(
+        _provider.generate(
             prompt=req.prompt,
             max_tokens=req.max_tokens,
             layer_idx=layer_idx,

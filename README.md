@@ -97,15 +97,59 @@ npm run dev
 
 ---
 
-## Fallback: smaller model (1 GB, faster download)
+## Providers
+
+Set `PROVIDER` before starting the backend. Only `local` exposes attention weights — all API providers stream tokens but hide the heatmap/layer scrubber since no public API returns raw attention.
+
+### Local (default) — real attention visualization
 
 ```bash
-FALLBACK=1 make run-backend
-# or manually:
+# primary model (Qwen2-1.5B, ~3 GB)
+uvicorn main:app --reload --port 8000
+
+# smaller fallback (Qwen2-0.5B, ~1 GB)
 FALLBACK=1 uvicorn main:app --reload --port 8000
+
+# any HF model that supports output_attentions=True
+MODEL_ID=mistralai/Mistral-7B-v0.1 uvicorn main:app --reload --port 8000
 ```
 
-This loads `Qwen/Qwen2-0.5B-Instruct` — 24 layers, same interface, ~1 GB download.
+### OpenAI
+
+```bash
+PROVIDER=openai OPENAI_API_KEY=sk-... uvicorn main:app --reload --port 8000
+PROVIDER=openai MODEL_ID=gpt-4o OPENAI_API_KEY=sk-... uvicorn main:app --reload --port 8000
+```
+
+Default model: `gpt-4o-mini`.
+
+### OpenRouter
+
+```bash
+PROVIDER=openrouter OPENROUTER_API_KEY=sk-or-... uvicorn main:app --reload --port 8000
+PROVIDER=openrouter MODEL_ID=anthropic/claude-3.5-sonnet OPENROUTER_API_KEY=sk-or-... uvicorn main:app --reload --port 8000
+```
+
+Default model: `openai/gpt-4o-mini`. Full list at [openrouter.ai/models](https://openrouter.ai/models).
+
+### Anthropic (Claude)
+
+```bash
+PROVIDER=anthropic ANTHROPIC_API_KEY=sk-ant-... uvicorn main:app --reload --port 8000
+PROVIDER=anthropic MODEL_ID=claude-opus-4-5 ANTHROPIC_API_KEY=sk-ant-... uvicorn main:app --reload --port 8000
+```
+
+Default model: `claude-3-5-haiku-20241022`.
+
+### Any OpenAI-compatible endpoint (Ollama, LM Studio, vLLM…)
+
+```bash
+# Ollama
+PROVIDER=custom OPENAI_BASE_URL=http://localhost:11434/v1 MODEL_ID=llama3.2 OPENAI_API_KEY=ollama uvicorn main:app --reload --port 8000
+
+# LM Studio
+PROVIDER=custom OPENAI_BASE_URL=http://localhost:1234/v1 MODEL_ID=local-model OPENAI_API_KEY=lm-studio uvicorn main:app --reload --port 8000
+```
 
 ---
 
@@ -228,13 +272,24 @@ TokenStream + AttentionHeatmap + LayerScrubber re-render
 
 ## Configuration
 
-| Variable | Where | Default | Description |
-|----------|-------|---------|-------------|
-| `FALLBACK=1` | env | — | Load Qwen2-0.5B instead of 1.5B |
-| Max tokens | UI slider | 80 | Tokens to generate (10–300) |
-| Speed | UI toggle | 1× | Frontend drain rate (0.5× / 1× / 2× / max) |
-| Layer | UI slider | middle | Which layer's attention to stream |
-| Head | UI dropdown | averaged | Individual head or mean across all heads |
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `PROVIDER` | `local` | `local` \| `openai` \| `openrouter` \| `anthropic` \| `custom` |
+| `MODEL_ID` | _(per-provider)_ | Any model string for the chosen provider |
+| `FALLBACK` | `0` | Set to `1` to use Qwen2-0.5B (local only) |
+| `OPENAI_API_KEY` | — | Required for `openai` and `custom` providers |
+| `OPENROUTER_API_KEY` | — | Required for `openrouter` |
+| `ANTHROPIC_API_KEY` | — | Required for `anthropic` |
+| `OPENAI_BASE_URL` | — | Custom base URL for `custom` provider |
+
+UI controls (not env vars):
+
+| Control | Default | Description |
+|---------|---------|-------------|
+| Max tokens | 80 | Tokens to generate (10–300) |
+| Speed | 1× | Frontend drain rate (0.5× / 1× / 2× / max) |
+| Layer | middle | Which layer's attention to stream (local only) |
+| Head | averaged | Individual head or mean (local only) |
 
 ---
 
